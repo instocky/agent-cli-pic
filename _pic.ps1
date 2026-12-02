@@ -32,6 +32,7 @@ Legacy aliases: -Dir <path>, -Format <jpeg|png>
 
 In --all mode each source file is kept; result is written next to it:
   photo.jpg -> photo_1200.jpg   (or photo_c.jpg when --resize is not used)
+Images already narrower than --width are still processed (recompressed, not upscaled).
 JPEG quality: 85
 "@
 }
@@ -106,16 +107,13 @@ if ($opt.All) {
             $src = [Drawing.Image]::FromFile($f.FullName)
 
             if ($opt.Resize) {
-                if ($src.Width -le $opt.Width) {
-                    Write-Host ("SKIP {0} ({1}px <= {2}px)" -f $f.FullName, $src.Width, $opt.Width)
-                    continue
-                }
-                $newH = [int][Math]::Round($src.Height * ($opt.Width / $src.Width))
+                $newW = [Math]::Min($src.Width, $opt.Width)
+                $newH = [int][Math]::Round($src.Height * ($newW / $src.Width))
                 $isJpeg = $f.Extension.ToLower() -in @('.jpg', '.jpeg')
                 $bmp = if ($isJpeg) {
-                    New-Object Drawing.Bitmap($opt.Width, $newH, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
+                    New-Object Drawing.Bitmap($newW, $newH, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
                 } else {
-                    New-Object Drawing.Bitmap($opt.Width, $newH)
+                    New-Object Drawing.Bitmap($newW, $newH)
                 }
                 $g = [Drawing.Graphics]::FromImage($bmp)
                 $g.InterpolationMode = [Drawing.Drawing2D.InterpolationMode]::HighQualityBicubic
@@ -124,9 +122,9 @@ if ($opt.All) {
                 if ($isJpeg) {
                     $g.Clear([Drawing.Color]::White)
                 }
-                $g.DrawImage($src, 0, 0, $opt.Width, $newH)
+                $g.DrawImage($src, 0, 0, $newW, $newH)
                 $g.Dispose(); $g = $null
-                $out = Join-Path $f.DirectoryName ($f.BaseName + "_" + $opt.Width + $f.Extension)
+                $out = Join-Path $f.DirectoryName ($f.BaseName + "_" + $newW + $f.Extension)
                 $img = $bmp
             } else {
                 $out = Join-Path $f.DirectoryName ($f.BaseName + "_c" + $f.Extension)
