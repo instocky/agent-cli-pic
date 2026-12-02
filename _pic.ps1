@@ -32,6 +32,7 @@ Legacy aliases: -Dir <path>, -Format <jpeg|png>
 
 In --all mode each source file is kept; result is written next to it:
   photo.jpg -> photo_1200.jpg   (or photo_c.jpg when --resize is not used)
+  photo.png -> photo_1200.jpg   (PNG is auto-converted to JPEG when resizing)
 Images already narrower than --width are still processed (recompressed, not upscaled).
 JPEG quality: 85
 "@
@@ -106,10 +107,15 @@ if ($opt.All) {
         try {
             $src = [Drawing.Image]::FromFile($f.FullName)
 
+            # PNG sources are auto-converted to JPEG in resize mode
+            $srcExt = $f.Extension.ToLower()
+            $convToJpeg = $opt.Resize -and $srcExt -eq '.png'
+            $outExt = if ($convToJpeg) { '.jpg' } else { $srcExt }
+
             if ($opt.Resize) {
                 $newW = [Math]::Min($src.Width, $opt.Width)
                 $newH = [int][Math]::Round($src.Height * ($newW / $src.Width))
-                $isJpeg = $f.Extension.ToLower() -in @('.jpg', '.jpeg')
+                $isJpeg = $outExt -in @('.jpg', '.jpeg')
                 $bmp = if ($isJpeg) {
                     New-Object Drawing.Bitmap($newW, $newH, [Drawing.Imaging.PixelFormat]::Format24bppRgb)
                 } else {
@@ -124,14 +130,14 @@ if ($opt.All) {
                 }
                 $g.DrawImage($src, 0, 0, $newW, $newH)
                 $g.Dispose(); $g = $null
-                $out = Join-Path $f.DirectoryName ($f.BaseName + "_" + $newW + $f.Extension)
+                $out = Join-Path $f.DirectoryName ($f.BaseName + "_" + $newW + $outExt)
                 $img = $bmp
             } else {
-                $out = Join-Path $f.DirectoryName ($f.BaseName + "_c" + $f.Extension)
+                $out = Join-Path $f.DirectoryName ($f.BaseName + "_c" + $outExt)
                 $img = $src
             }
 
-            switch ($f.Extension.ToLower()) {
+            switch ($outExt) {
                 '.png' { $img.Save($out, [Drawing.Imaging.ImageFormat]::Png) }
                 '.bmp' { $img.Save($out, [Drawing.Imaging.ImageFormat]::Bmp) }
                 '.gif' { $img.Save($out, [Drawing.Imaging.ImageFormat]::Gif) }
